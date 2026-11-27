@@ -53,6 +53,61 @@
         .feature-more-toggle:hover {
             text-decoration: underline;
         }
+        .letter-history-meta {
+            display: grid;
+            gap: .15rem;
+            min-width: 180px;
+        }
+        .batch-letters-loader {
+            position: fixed;
+            inset: 0;
+            z-index: 1100;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: rgba(24, 52, 71, .5);
+            backdrop-filter: blur(7px);
+        }
+        .batch-letters-loader.is-visible { display: flex; }
+        .batch-letters-loader-card {
+            width: min(410px, 100%);
+            padding: 1.5rem;
+            border: 1px solid rgba(16, 42, 67, .1);
+            border-radius: 16px;
+            background: #fff;
+            box-shadow: 0 28px 70px rgba(16, 42, 67, .28);
+            text-align: center;
+        }
+        .batch-letters-loader-ring {
+            width: 52px;
+            height: 52px;
+            margin: 0 auto 1rem;
+            border: 4px solid rgba(255, 161, 23, .2);
+            border-top-color: #ffa117;
+            border-radius: 50%;
+            animation: batchLettersSpin .8s linear infinite;
+        }
+        .batch-letters-loader-bar {
+            height: 6px;
+            overflow: hidden;
+            margin-top: 1rem;
+            border-radius: 999px;
+            background: rgba(103, 145, 255, .16);
+        }
+        .batch-letters-loader-bar span {
+            display: block;
+            width: 42%;
+            height: 100%;
+            border-radius: inherit;
+            background: #6791ff;
+            animation: batchLettersProgress 1.25s ease-in-out infinite;
+        }
+        @keyframes batchLettersSpin { to { transform: rotate(360deg); } }
+        @keyframes batchLettersProgress {
+            0% { transform: translateX(-120%); }
+            100% { transform: translateX(340%); }
+        }
         @media (max-width: 1199.98px) {
             .feature-grid-3 {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -105,21 +160,29 @@
         </form>
         <div class="table-toolbar">
             <div class="table-meta">{{ $admins->total() }} résultat{{ $admins->total() > 1 ? 's' : '' }}</div>
+            <button type="button" class="btn btn-outline-success" id="generateLettersButton" disabled data-bs-toggle="modal" data-bs-target="#generateLettersModal">
+                Générer les courriers sélectionnés <span class="badge text-bg-success ms-1" id="selectedAdminsCount">0</span>
+            </button>
         </div>
         <div class="table-responsive">
             <table class="table table-modern align-middle">
                 <thead>
                     <tr>
+                        <th style="width:42px"><input type="checkbox" class="form-check-input" id="selectAllInstitutionAdmins" aria-label="Sélectionner tous les admins affichés"></th>
                         <th>Admin</th>
                         <th>Organisation</th>
                         <th>Fonctionnalités</th>
                         <th>Statut</th>
+                        <th>Courriers</th>
                         <th class="text-end">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse ($admins as $admin)
                         <tr>
+                            <td>
+                                <input type="checkbox" class="form-check-input institution-admin-selector" value="{{ $admin->id }}" aria-label="Sélectionner {{ $admin->name }}">
+                            </td>
                             <td>
                                 <div class="fw-semibold">{{ $admin->name }}</div>
                                 <div class="small text-secondary">{{ $admin->email }}</div>
@@ -158,10 +221,22 @@
                                 @endif
                             </td>
                             <td><span class="status-chip">{{ $admin->status }}</span></td>
+                            <td>
+                                @if ($admin->activation_letters_count > 0 && $admin->latestActivationLetter)
+                                    <div class="letter-history-meta small">
+                                        <span class="fw-semibold">{{ $admin->activation_letters_count }} courrier{{ $admin->activation_letters_count > 1 ? 's' : '' }}</span>
+                                        <span class="text-secondary">Dernier : {{ $admin->latestActivationLetter->generated_at?->format('d/m/Y à H:i') ?: $admin->latestActivationLetter->created_at?->format('d/m/Y à H:i') }}</span>
+                                        <span class="text-secondary">Par {{ $admin->latestActivationLetter->creator?->name ?: 'Utilisateur supprimé' }}</span>
+                                    </div>
+                                @else
+                                    <span class="small text-secondary">Jamais généré</span>
+                                @endif
+                            </td>
                             <td class="text-end">
                                 <div class="actions-wrap">
                                     <a href="{{ route('super-admin.institution-admins.edit', $admin) }}" class="btn btn-sm btn-outline-dark">Modifier</a>
                                     <a href="{{ route('super-admin.institution-admins.activation-letter.edit', $admin) }}" class="btn btn-sm btn-outline-success">Générer le courrier</a>
+                                    <a href="{{ route('super-admin.institution-admins.activation-letter.history', $admin) }}" class="btn btn-sm btn-outline-secondary">Historique</a>
                                     @if (auth()->user()?->is_super_admin || auth()->user()?->hasPermissionCode('SA_INSTITUTION_ADMINS_UPDATE') || auth()->user()?->hasPermissionCode('SA_INSTITUTION_ADMINS_MANAGE'))
                                         <form method="POST" action="{{ route('super-admin.institution-admins.send-access', $admin) }}" onsubmit="return confirm('Un nouveau mot de passe temporaire sera généré puis envoyé par SMS et par e-mail. Continuer ?')">
                                             @csrf
@@ -184,7 +259,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="text-center text-secondary">Aucun admin institutionnel enregistré.</td></tr>
+                        <tr><td colspan="7" class="text-center text-secondary">Aucun admin institutionnel enregistré.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -194,6 +269,64 @@
             {{ $admins->links() }}
         </div>
     </section>
+
+    <div class="batch-letters-loader" id="batchLettersLoader" aria-hidden="true">
+        <div class="batch-letters-loader-card" role="status" aria-live="polite">
+            <div class="batch-letters-loader-ring" aria-hidden="true"></div>
+            <div class="fw-bold mb-1" id="batchLettersLoaderTitle">Génération des courriers</div>
+            <div class="text-secondary small" id="batchLettersLoaderMessage">Préparation des courriers officiels et de leurs QR codes.</div>
+            <div class="batch-letters-loader-bar" aria-hidden="true"><span></span></div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="generateLettersModal" tabindex="-1" aria-labelledby="generateLettersModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="generateLettersModalLabel">Générer un lot de courriers</h5>
+                        <div class="small text-secondary"><span id="selectedAdminsModalCount">0</span> institution(s) sélectionnée(s). Chaque courrier aura son propre code et QR code.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <form method="POST" action="{{ route('super-admin.institution-activation-letter-batches.store') }}" id="batchLettersForm">
+                    @csrf
+                    <div id="selectedInstitutionAdminsInputs"></div>
+                    <div class="modal-body">
+                        <div class="alert alert-info small mb-3">
+                            Si un ancien code d’activation est encore en attente pour une institution sélectionnée, il sera remplacé par le nouveau code. Les courriers précédents restent disponibles dans l’historique.
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-7">
+                                <label class="form-label">Nom du lot</label>
+                                <input name="batch_label" class="form-control" placeholder="Ex. Relance des institutions - octobre 2026">
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label">Lieu d’émission <span class="text-danger">*</span></label>
+                                <input name="issue_place" class="form-control" value="Abidjan" required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">Objet du courrier <span class="text-danger">*</span></label>
+                                <input name="letter_subject" class="form-control" value="Désignation du point focal My-Signal" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Date d’émission <span class="text-danger">*</span></label>
+                                <input type="date" name="issue_date" class="form-control" value="{{ now()->toDateString() }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Validité du code</label>
+                                <input type="date" name="expires_at" class="form-control" value="{{ now()->addDays(30)->toDateString() }}">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-success">Générer et télécharger le lot</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <div class="modal fade" id="createInstitutionAdminModal" tabindex="-1" aria-labelledby="createInstitutionAdminModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -274,6 +407,185 @@
 @endsection
 
 @section('scripts')
+    <script>
+        (() => {
+            const selectAll = document.getElementById('selectAllInstitutionAdmins');
+            const selections = Array.from(document.querySelectorAll('.institution-admin-selector'));
+            const actionButton = document.getElementById('generateLettersButton');
+            const countBadge = document.getElementById('selectedAdminsCount');
+            const modalCount = document.getElementById('selectedAdminsModalCount');
+            const inputs = document.getElementById('selectedInstitutionAdminsInputs');
+            const batchForm = document.getElementById('batchLettersForm');
+            const loader = document.getElementById('batchLettersLoader');
+            const loaderTitle = document.getElementById('batchLettersLoaderTitle');
+            const loaderMessage = document.getElementById('batchLettersLoaderMessage');
+
+            const setLoader = (visible, title, message) => {
+                if (!loader) {
+                    return;
+                }
+
+                if (title) {
+                    loaderTitle.textContent = title;
+                }
+                if (message) {
+                    loaderMessage.textContent = message;
+                }
+
+                loader.classList.toggle('is-visible', visible);
+                loader.setAttribute('aria-hidden', visible ? 'false' : 'true');
+            };
+
+            const responseMessage = async (response) => {
+                const payload = await response.json().catch(() => ({}));
+                const errors = Object.values(payload.errors || {}).flat();
+
+                return errors[0] || payload.message || 'La génération du lot a échoué. Veuillez réessayer.';
+            };
+
+            const filenameFromResponse = (response) => {
+                const header = response.headers.get('Content-Disposition') || '';
+                const match = header.match(/filename="?([^";]+)"?/i);
+
+                return match?.[1] || 'courriers-institutionnels.zip';
+            };
+
+            const requestHeaders = {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+            };
+
+            const refreshSelection = () => {
+                const selected = selections.filter((input) => input.checked);
+                const count = selected.length;
+
+                actionButton.disabled = count === 0;
+                countBadge.textContent = count;
+                modalCount.textContent = count;
+                inputs.replaceChildren(...selected.map((input) => {
+                    const hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'institution_admin_ids[]';
+                    hidden.value = input.value;
+                    return hidden;
+                }));
+
+                selectAll.checked = count > 0 && count === selections.length;
+                selectAll.indeterminate = count > 0 && count < selections.length;
+            };
+
+            selectAll?.addEventListener('change', () => {
+                selections.forEach((input) => { input.checked = selectAll.checked; });
+                refreshSelection();
+            });
+
+            selections.forEach((input) => input.addEventListener('change', refreshSelection));
+            refreshSelection();
+
+            batchForm?.addEventListener('submit', async (event) => {
+                if (!window.fetch) {
+                    return;
+                }
+
+                event.preventDefault();
+                const submitButton = batchForm.querySelector('button[type="submit"]');
+                const selectedCount = selections.filter((input) => input.checked).length;
+
+                submitButton.disabled = true;
+                setLoader(
+                    true,
+                    'Courriers générés : 0 / '+selectedCount,
+                    selectedCount+' courrier'+(selectedCount > 1 ? 's' : '')+' à préparer. Préparation des QR codes et des documents officiels.'
+                );
+                bootstrap.Modal.getInstance(document.getElementById('generateLettersModal'))?.hide();
+
+                try {
+                    const generationResponse = await fetch(batchForm.action, {
+                        method: 'POST',
+                        body: new FormData(batchForm),
+                        credentials: 'same-origin',
+                        headers: requestHeaders,
+                    });
+
+                    if (!generationResponse.ok) {
+                        throw new Error(await responseMessage(generationResponse));
+                    }
+
+                    const generation = await generationResponse.json();
+                    let preparedCount = 0;
+
+                    for (const letter of generation.letters || []) {
+                        const prepareResponse = await fetch(letter.prepare_url, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: requestHeaders,
+                        });
+
+                        if (!prepareResponse.ok) {
+                            throw new Error(await responseMessage(prepareResponse));
+                        }
+
+                        preparedCount += 1;
+                        setLoader(
+                            true,
+                            'Courriers générés : '+preparedCount+' / '+generation.total,
+                            'Le courrier '+preparedCount+' est prêt. Les autres courriers sont en cours de préparation.'
+                        );
+                    }
+
+                    setLoader(
+                        true,
+                        'Création du fichier ZIP',
+                        preparedCount+' courrier'+(preparedCount > 1 ? 's' : '')+' généré'+(preparedCount > 1 ? 's' : '')+' sur '+generation.total+'. L’archive est en cours de création.'
+                    );
+
+                    const archiveResponse = await fetch(generation.archive_url, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: requestHeaders,
+                    });
+
+                    if (!archiveResponse.ok) {
+                        throw new Error(await responseMessage(archiveResponse));
+                    }
+
+                    const archivePayload = await archiveResponse.json();
+                    setLoader(
+                        true,
+                        'Téléchargement du fichier ZIP',
+                        preparedCount+' courrier'+(preparedCount > 1 ? 's' : '')+' généré'+(preparedCount > 1 ? 's' : '')+'. Le téléchargement démarre automatiquement.'
+                    );
+
+                    const downloadResponse = await fetch(archivePayload.download_url, {
+                        credentials: 'same-origin',
+                    });
+
+                    if (!downloadResponse.ok) {
+                        throw new Error(await responseMessage(downloadResponse));
+                    }
+
+                    const archive = await downloadResponse.blob();
+                    const downloadLink = document.createElement('a');
+                    downloadLink.href = URL.createObjectURL(archive);
+                    downloadLink.download = filenameFromResponse(downloadResponse);
+                    document.body.appendChild(downloadLink);
+                    downloadLink.click();
+                    downloadLink.remove();
+                    window.setTimeout(() => URL.revokeObjectURL(downloadLink.href), 1000);
+
+                    setLoader(false);
+                    window.setTimeout(() => window.location.reload(), 700);
+                } catch (error) {
+                    setLoader(false);
+                    alert(error.message || 'La génération du lot a échoué. Veuillez réessayer.');
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('generateLettersModal')).show();
+                } finally {
+                    submitButton.disabled = false;
+                }
+            });
+        })();
+    </script>
     @if ($errors->any() && old('name'))
         <script>
             const createInstitutionAdminModal = document.getElementById('createInstitutionAdminModal');
