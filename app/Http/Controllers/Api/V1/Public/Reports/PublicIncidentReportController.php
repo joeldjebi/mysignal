@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1\Public\Reports;
 
 use App\Domain\Payments\Actions\InitiateDamageDeclarationFineoPaymentAction;
 use App\Domain\Payments\Actions\InitiateIncidentReportFineoPaymentAction;
+use App\Domain\Payments\Enums\PaymentStatus;
+use App\Domain\Reports\Actions\CreateIncidentReportAction;
 use App\Domain\Reports\Enums\IncidentReportStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Public\Reports\StoreIncidentReportDamageRequest;
@@ -14,7 +16,10 @@ use App\Http\Resources\Api\V1\Public\Reports\IncidentReportDamageResource;
 use App\Http\Resources\Api\V1\Public\Reports\IncidentReportResource;
 use App\Models\Application;
 use App\Models\IncidentReport;
+use App\Models\PublicUser;
 use App\Models\PurchaseReceipt;
+use App\Models\ReportPaymentSetting;
+use App\Services\Notifications\IncidentReportNotificationService;
 use App\Services\WasabiService;
 use App\Support\Api\ApiResponse;
 use App\Support\Audit\ActivityLogger;
@@ -33,7 +38,7 @@ class PublicIncidentReportController extends Controller
         $reports = IncidentReport::query()
             ->with(['application', 'organization', 'meter.organization', 'country', 'city', 'commune', 'purchaseReceipt', 'payments.pricingRule'])
             ->where('public_user_id', $request->user('public_api')->id)
-            ->where('payment_status', 'paid')
+            ->availableForProcessing()
             ->latest('id')
             ->get();
 
@@ -68,7 +73,7 @@ class PublicIncidentReportController extends Controller
         $reports = IncidentReport::query()
             ->with(['application', 'organization', 'meter.organization', 'country', 'city', 'commune', 'purchaseReceipt', 'payments.pricingRule'])
             ->where('application_id', $application->id)
-            ->where('payment_status', 'paid')
+            ->availableForProcessing()
             ->when($period === 'previous', fn ($query) => $query->whereBetween('created_at', [$previousMonth->startOfMonth(), $previousMonth->endOfMonth()]))
             ->when($period === 'current', fn ($query) => $query->whereBetween('created_at', [$currentMonth->startOfMonth(), $currentMonth->endOfMonth()]))
             ->latest('id')
@@ -89,7 +94,7 @@ class PublicIncidentReportController extends Controller
                 'date_to' => $period === 'previous'
                     ? $previousMonth->endOfMonth()->toDateString()
                     : ($period === 'current' ? $currentMonth->endOfMonth()->toDateString() : null),
-                'payment_status' => 'paid',
+                'payment_status' => 'paid_or_not_required',
             ],
             'total_reports' => $reports->total(),
             'reports' => IncidentReportResource::collection($reports->getCollection()),
@@ -102,12 +107,29 @@ class PublicIncidentReportController extends Controller
         ]);
     }
 
-    public function store(StoreIncidentReportRequest $request, InitiateIncidentReportFineoPaymentAction $action, ActivityLogger $activityLogger)
+    public function store(
+        StoreIncidentReportRequest $request,
+        InitiateIncidentReportFineoPaymentAction $action,
+        CreateIncidentReportAction $createIncidentReportAction,
+        IncidentReportNotificationService $notificationService,
+        ActivityLogger $activityLogger,
+    )
     {
         $attributes = $request->validated();
         unset($attributes['signal_attachment']);
 
         $publicUser = $request->user('public_api');
+
+        if (! ReportPaymentSetting::isPaymentRequired()) {
+            return $this->storeWithoutPayment(
+                $request,
+                $createIncidentReportAction,
+                $notificationService,
+                $activityLogger,
+                $publicUser,
+                $attributes,
+            );
+        }
 
         $activityLogger->log(
             'public.report.payment_session_started',
@@ -166,6 +188,7 @@ class PublicIncidentReportController extends Controller
         }
 
         return ApiResponse::success([
+            'payment_required' => true,
             'payment_session' => new IncidentReportPaymentSessionResource($paymentSession),
             'checkout_link' => $paymentSession->checkout_link,
         ], 'Lien de paiement généré avec succès. Le signalement sera enregistré après paiement.', 201);
@@ -348,6 +371,84 @@ class PublicIncidentReportController extends Controller
         ], 'Lien de paiement généré avec succès. Le dommage sera enregistré après paiement.', 201);
     }
 
+    private function storeWithoutPayment(
+        StoreIncidentReportRequest $request,
+        CreateIncidentReportAction $createIncidentReportAction,
+        IncidentReportNotificationService $notificationService,
+        ActivityLogger $activityLogger,
+        PublicUser $publicUser,
+        array $attributes,
+    ) {
+        $activityLogger->log(
+            'public.report.creation_started_without_payment',
+            'Début de création d’un signalement public sans paiement.',
+            IncidentReport::class,
+            [
+                'payload' => $this->reportPayloadForLog($attributes),
+                'signal_attachment' => $this->uploadedFileForLog($request->file('signal_attachment')),
+            ],
+            $request,
+            $publicUser,
+            'public',
+        );
+
+        try {
+            $report = $createIncidentReportAction->handle(
+                $publicUser,
+                $attributes,
+                $request->file('signal_attachment'),
+            );
+
+            $report->update([
+                'payment_status' => PaymentStatus::NotRequired->value,
+                'paid_at' => null,
+            ]);
+            $report->load(['application', 'organization', 'meter.organization', 'country', 'city', 'commune', 'purchaseReceipt', 'payments.pricingRule']);
+
+            $activityLogger->log(
+                'public.report.created_without_payment',
+                'Signalement public créé sans paiement.',
+                $report,
+                [
+                    'reference' => $report->reference,
+                    'application_id' => $report->application_id,
+                    'organization_id' => $report->organization_id,
+                    'signal_code' => $report->signal_code,
+                    'signal_label' => $report->signal_label,
+                ],
+                $request,
+                $publicUser,
+                'public',
+            );
+
+            $notificationService->notifyInstitutionReportCreated($report);
+            $notificationService->notifyCommunityReportCreated($report);
+        } catch (Throwable $exception) {
+            $activityLogger->log(
+                'public.report.creation_failed_without_payment',
+                'Échec de création d’un signalement public sans paiement.',
+                IncidentReport::class,
+                [
+                    'error' => $this->exceptionForLog($exception),
+                    'payload' => $this->reportPayloadForLog($attributes),
+                    'signal_attachment' => $this->uploadedFileForLog($request->file('signal_attachment')),
+                ],
+                $request,
+                $publicUser,
+                'public',
+            );
+
+            throw $exception;
+        }
+
+        return ApiResponse::success([
+            'payment_required' => false,
+            'payment_session' => null,
+            'checkout_link' => null,
+            'report' => new IncidentReportResource($report),
+        ], 'Le signalement a été enregistré avec succès.', 201);
+    }
+
     private function monthlyCategoryStatsPayload(CarbonImmutable $month): array
     {
         $start = $month->startOfMonth();
@@ -385,7 +486,7 @@ class PublicIncidentReportController extends Controller
     {
         return IncidentReport::query()
             ->leftJoin('applications', 'applications.id', '=', 'incident_reports.application_id')
-            ->where('incident_reports.payment_status', 'paid')
+            ->availableForProcessing()
             ->selectRaw('incident_reports.application_id')
             ->selectRaw("COALESCE(applications.name, 'Sans catégorie') as category_name")
             ->selectRaw("COALESCE(applications.code, 'UNKNOWN') as category_code")

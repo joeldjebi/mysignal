@@ -480,6 +480,12 @@
                         <span><span class="d-block fw-semibold">Paiements</span><span class="small text-white-50">Historique des transactions</span></span>
                     </a>
                 @endif
+                @if ($canAccess('SA_PRICING_MANAGE'))
+                    <a href="{{ route('super-admin.report-payment-settings.edit') }}" class="nav-pill {{ request()->routeIs('super-admin.report-payment-settings.*') ? 'active' : '' }}">
+                        <span class="nav-icon">SP</span>
+                        <span><span class="d-block fw-semibold">Paiement des signalements</span><span class="small text-white-50">Gratuit ou avec paiement</span></span>
+                    </a>
+                @endif
                 @if ($canAccess('SA_DISCOUNT_CARDS_VIEW'))
                     <a href="{{ route('super-admin.discount-cards.index') }}" class="nav-pill {{ request()->routeIs('super-admin.discount-cards.*') ? 'active' : '' }}">
                         <span class="nav-icon">CR</span>

@@ -54,6 +54,7 @@ use App\Http\Controllers\Web\SuperAdmin\OnDemandReportController;
 use App\Http\Controllers\Web\SuperAdmin\PermissionController;
 use App\Http\Controllers\Web\SuperAdmin\PaymentController;
 use App\Http\Controllers\Web\SuperAdmin\PricingRuleController;
+use App\Http\Controllers\Web\SuperAdmin\ReportPaymentSettingController;
 use App\Http\Controllers\Web\SuperAdmin\PrivilegeCardTypeController;
 use App\Http\Controllers\Web\SuperAdmin\PublicIncidentReportController;
 use App\Http\Controllers\Web\SuperAdmin\PublicUserPushNotificationController;
@@ -516,6 +517,8 @@ Route::prefix('sa')->name('super-admin.')->group(function (): void {
         Route::post('public-reports/{report}/call-center-contact', [CallCenterContactController::class, 'report'])->middleware('super_admin_permission:SA_PUBLIC_REPORTS_VIEW')->name('public-reports.call-center-contact');
         Route::delete('public-reports/{report}', [PublicIncidentReportController::class, 'destroy'])->middleware('super_admin_permission:SA_PUBLIC_REPORTS_DELETE')->name('public-reports.destroy');
         Route::get('payments', [PaymentController::class, 'index'])->middleware('super_admin_permission:SA_PAYMENTS_VIEW')->name('payments.index');
+        Route::get('report-payment-settings', [ReportPaymentSettingController::class, 'edit'])->middleware('super_admin_permission:SA_PRICING_MANAGE')->name('report-payment-settings.edit');
+        Route::put('report-payment-settings', [ReportPaymentSettingController::class, 'update'])->middleware('super_admin_permission:SA_PRICING_MANAGE')->name('report-payment-settings.update');
         Route::post('payments/{payment}/call-center-contact', [CallCenterContactController::class, 'payment'])->middleware('super_admin_permission:SA_PAYMENTS_VIEW')->name('payments.call-center-contact');
         Route::post('payments/sessions/{paymentSession}/call-center-contact', [CallCenterContactController::class, 'paymentSession'])->middleware('super_admin_permission:SA_PAYMENTS_VIEW')->name('payments.sessions.call-center-contact');
         Route::post('payments/sessions/{paymentSession}/validate', [PaymentController::class, 'validateSession'])->middleware('super_admin_permission:SA_PAYMENTS_MANUAL_VALIDATE')->name('payments.sessions.validate');

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\Institution\Concerns\InteractsWithInstitutionContext;
 use App\Models\Meter;
 use App\Models\PublicUser;
+use App\Models\ReportPaymentSetting;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\View\View;
 
@@ -16,7 +17,7 @@ class ReporterUserController extends Controller
     public function index(): View
     {
         $context = $this->institutionContext();
-        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $context['feature_codes'], true);
+        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $context['feature_codes'], true) && ReportPaymentSetting::isPaymentRequired();
         $withCount = [
             'incidentReports as reports_count' => function ($builder) use ($context): void {
                 if ($context['application_id'] !== null) {

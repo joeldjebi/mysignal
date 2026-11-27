@@ -44,6 +44,7 @@ class IncidentReportResource extends JsonResource
             'occurred_at' => $this->occurred_at?->toIso8601String(),
             'status' => $this->status,
             'payment_status' => $this->payment_status,
+            'payment_required' => $this->payment_status !== 'not_required',
             'paid_at' => $this->paid_at?->toIso8601String(),
             'resolved_at' => $this->resolved_at?->toIso8601String(),
             'official_response' => $this->official_response,

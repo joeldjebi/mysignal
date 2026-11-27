@@ -115,7 +115,7 @@ class PublicPortalController extends Controller
     {
         $baseQuery = IncidentReport::query()
             ->with(['application', 'organization', 'city', 'commune', 'publicUser.publicUserType'])
-            ->where('payment_status', 'paid');
+            ->availableForProcessing();
 
         $query = clone $baseQuery;
 

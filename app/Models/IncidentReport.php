@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\WasabiService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -158,6 +159,11 @@ class IncidentReport extends Model
     public function notificationContexts(): HasMany
     {
         return $this->hasMany(IncidentReportNotificationContext::class);
+    }
+
+    public function scopeAvailableForProcessing(Builder $query): Builder
+    {
+        return $query->whereIn('payment_status', ['paid', 'not_required']);
     }
 
     public function resolvedDamageAttachment(): mixed

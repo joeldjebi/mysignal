@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\Institution\Concerns\InteractsWithInstitutionContex
 use App\Models\Commune;
 use App\Models\IncidentReport;
 use App\Models\Meter;
+use App\Models\ReportPaymentSetting;
 use App\Services\Notifications\IncidentReportNotificationService;
 use App\Support\Audit\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,7 +25,7 @@ class ReportController extends Controller
     {
         $context = $this->institutionContext();
         $query = $this->institutionReportsQuery($context['network_type'], $context['application_id'], $context['organization_id']);
-        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $context['feature_codes'], true);
+        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $context['feature_codes'], true) && ReportPaymentSetting::isPaymentRequired();
         $perPage = min(max((int) request()->integer('per_page', 15), 1), 100);
 
         $this->applyReportListFilters($query, request(), $canViewPaymentInfo);
@@ -208,7 +209,7 @@ class ReportController extends Controller
     public function resolveIdentifierGroup(Request $request, ActivityLogger $activityLogger, IncidentReportNotificationService $notificationService): RedirectResponse
     {
         $context = $this->institutionContext();
-        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $context['feature_codes'], true);
+        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $context['feature_codes'], true) && ReportPaymentSetting::isPaymentRequired();
 
         $attributes = $request->validate([
             'identifier_group' => ['required', 'string', 'max:80'],

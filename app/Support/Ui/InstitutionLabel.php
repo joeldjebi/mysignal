@@ -17,6 +17,7 @@ class InstitutionLabel
             'closed' => 'Clôturé',
             'failed' => 'Échoué',
             'paid' => 'Payé',
+            'not_required' => 'Non requis',
             'cancelled' => 'Annulé',
             'draft' => 'Brouillon',
             default => filled($status) ? self::humanize($status) : '-',
@@ -28,6 +29,7 @@ class InstitutionLabel
         return match ($status) {
             'pending' => 'En attente',
             'paid' => 'Payé',
+            'not_required' => 'Non requis',
             'failed' => 'Échoué',
             'cancelled' => 'Annulé',
             'refunded' => 'Remboursé',

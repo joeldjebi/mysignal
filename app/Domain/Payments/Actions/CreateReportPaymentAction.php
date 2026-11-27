@@ -29,6 +29,12 @@ class CreateReportPaymentAction
             ]);
         }
 
+        if ($report->payment_status === PaymentStatus::NotRequired->value) {
+            throw ValidationException::withMessages([
+                'report' => ['Aucun paiement n’est requis pour ce signalement.'],
+            ]);
+        }
+
         $existingPending = $report->payments()
             ->where('status', PaymentStatus::Pending->value)
             ->latest('id')

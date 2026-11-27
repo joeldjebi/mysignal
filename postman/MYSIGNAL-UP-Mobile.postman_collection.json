@@ -1038,7 +1038,7 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{baseUrl}}/v1/public/reports",
-            "description": "Retourne les signalements payes du compte UP connecte, sans filtre de periode. Cette route alimente aussi le dashboard UP."
+            "description": "Retourne les signalements du compte UP connecte dont le paiement est paye ou non requis, sans filtre de periode. Cette route alimente aussi le dashboard UP."
           }
         },
         {
@@ -1067,7 +1067,7 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{baseUrl}}/v1/public/reports/monthly-category-stats",
-            "description": "Retourne les statistiques globales de toute la plateforme pour tous les signalements payes, sans filtre de periode, avec le nombre de signalements par categorie. previous_month et current_month restent presents pour compatibilite."
+            "description": "Retourne les statistiques globales de toute la plateforme pour les signalements payes ou dont le paiement n est pas requis, sans filtre de periode, avec le nombre de signalements par categorie. previous_month et current_month restent presents pour compatibilite."
           }
         },
         {
@@ -1098,7 +1098,7 @@
             "method": "GET",
             "header": [{ "key": "Accept", "value": "application/json" }],
             "url": "{{baseUrl}}/v1/public/reports/monthly-category-stats/categories/{{applicationId}}/reports?period=all&per_page=15",
-            "description": "Retourne les signalements payes d une categorie issue des statistiques. period=all retourne tous les signalements payes sans filtre de periode. period=previous ou period=current limite la periode si necessaire. La reponse contient les dommages eventuels mais n expose pas les informations du UP declarant."
+            "description": "Retourne les signalements disponibles d une categorie issue des statistiques: signalements payes ou dont le paiement n est pas requis. period=all retourne tous les signalements disponibles sans filtre de periode. period=previous ou period=current limite la periode si necessaire. La reponse contient les dommages eventuels mais n expose pas les informations du UP declarant."
           }
         },
         {
@@ -1140,7 +1140,7 @@
               ]
             },
             "url": "{{baseUrl}}/v1/public/reports",
-            "description": "Payload sans sous-type: utiliser cette requete quand le type de signal n a pas de sous-types actifs. Nouveau flux: initialise une session FineoPay et retourne data.checkout_link. Le signalement est cree uniquement apres callback FineoPay success. Si l application ou le type de signal choisi retourne requires_public_user_identifier=true, meter_id est obligatoire et le backend deduit la localisation depuis l identifiant; sinon meter_id doit etre omis et la localisation vient du profil UP/GPS."
+            "description": "Payload sans sous-type: utiliser cette requete quand le type de signal n a pas de sous-types actifs. Verifier data.payment_required dans la reponse: false retourne directement data.report et ne demande aucun paiement; true retourne data.checkout_link et conserve le flux FineoPay. Si l application ou le type de signal choisi retourne requires_public_user_identifier=true, meter_id est obligatoire et le backend deduit la localisation depuis l identifiant; sinon meter_id doit etre omis et la localisation vient du profil UP/GPS."
           }
         },
         {
@@ -1182,7 +1182,7 @@
               ]
             },
             "url": "{{baseUrl}}/v1/public/reports",
-            "description": "Payload avec sous-type: utiliser cette requete quand le type de signal retourne requires_sub_type=true."
+            "description": "Payload avec sous-type: utiliser cette requete quand le type de signal retourne requires_sub_type=true. Verifier data.payment_required: false retourne data.report directement; true retourne une session FineoPay."
           }
         },
         {
@@ -1219,7 +1219,7 @@
               ]
             },
             "url": "{{baseUrl}}/v1/public/reports",
-            "description": "Exemple de session FineoPay pour un signalement avec piece jointe optionnelle. Le signalement est cree uniquement apres callback FineoPay success."
+            "description": "Signalement avec piece jointe optionnelle. Verifier data.payment_required: si false, data.report est retourne immédiatement; si true, le signalement est créé après le callback FineoPay success."
           }
         },
         {

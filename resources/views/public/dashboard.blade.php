@@ -1700,6 +1700,7 @@
                                             <option value="">Tous</option>
                                             <option value="paid">Payé</option>
                                             <option value="pending">En attente</option>
+                                            <option value="not_required">Non requis</option>
                                         </select>
                                     </div>
                                     <div class="col-md-4 col-lg-2">
@@ -4594,9 +4595,9 @@
                                                     <div class="report-sub">${report.location.latitude && report.location.longitude ? 'Position renseignée' : 'Position non renseignée'}</div>
                                                 </td>
                                                 <td>
-                                                    <div class="report-main">${report.payment_status === 'paid' ? 'Payé' : 'En attente'}</div>
-                                                    <div class="report-sub">Montant: 100 FCFA</div>
-                                                    <div class="report-sub">${report.paid_at ? `Confirmé le ${new Date(report.paid_at).toLocaleString()}` : 'Paiement non confirmé'}</div>
+                                                    <div class="report-main">${report.payment_status === 'not_required' ? 'Non requis' : (report.payment_status === 'paid' ? 'Payé' : 'En attente')}</div>
+                                                    <div class="report-sub">${report.payment_status === 'not_required' ? 'Signalement enregistré sans paiement' : 'Montant: 100 FCFA'}</div>
+                                                    <div class="report-sub">${report.payment_status === 'not_required' ? 'Aucun paiement à confirmer' : (report.paid_at ? `Confirmé le ${new Date(report.paid_at).toLocaleString()}` : 'Paiement non confirmé')}</div>
                                                 </td>
                                                 <td>
                                                     <div class="report-main"><span class="status-pill ${getResolutionStatusClass(report)}">${getResolutionLabel(report)}</span></div>
@@ -4608,7 +4609,7 @@
                                                 <td>
                                                     <div class="report-actions">
                                                         <button class="btn btn-ghost-premium btn-sm px-3" type="button" onclick="window.AcepenPortal.showReportDetails(${report.id})">Détails</button>
-                                                        ${report.payment_status !== 'paid'
+                                                        ${report.payment_status !== 'paid' && report.payment_status !== 'not_required'
                                                             ? `<button class="btn btn-premium btn-sm px-3" type="button" onclick="window.AcepenPortal.payReport(${report.id})">Payer</button>`
                                                             : ''}
                                                         ${report.resolution_confirmation?.can_confirm
@@ -5668,6 +5669,7 @@
                         pending: 'En attente',
                         paid: 'Payé',
                         failed: 'Échec',
+                        not_required: 'Non requis',
                         expired: 'Expiré',
                     };
 
@@ -6392,7 +6394,7 @@
                                     <div class="row g-3">
                                         <div class="col-md-3">
                                             <div class="small text-secondary fw-semibold mb-1">Paiement</div>
-                                            <div class="fw-semibold">${report.payment_status === 'paid' ? 'Payé' : 'En attente'}</div>
+                                            <div class="fw-semibold">${report.payment_status === 'not_required' ? 'Non requis' : (report.payment_status === 'paid' ? 'Payé' : 'En attente')}</div>
                                         </div>
                                         <div class="col-md-3">
                                             <div class="small text-secondary fw-semibold mb-1">Paiement confirmé</div>
@@ -7490,7 +7492,7 @@
                         const response = await apiFetch('/reports', { method: 'POST', body: payload });
 
                         const checkoutLink = response.data?.checkout_link || response.data?.payment_session?.checkout_link;
-                        showToast(response.message || 'Lien de paiement généré.');
+                        showToast(response.message || 'Signalement enregistré.');
                         form.reset();
                         clearReportGeoFields();
                         setGeoManualMode('report', false);
@@ -7512,7 +7514,7 @@
                         }
                         paymentWindow?.close();
                         await refreshDashboard();
-                        activatePanel('payments');
+                        activatePanel('reports');
                     } catch (error) {
                         paymentWindow?.close();
                         showToast(error.message, true);

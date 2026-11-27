@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web\Institution;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\Institution\Concerns\InteractsWithInstitutionContext;
 use App\Models\IncidentReport;
+use App\Models\ReportPaymentSetting;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -17,7 +18,7 @@ class StatisticController extends Controller
     {
         $context = $this->institutionContext();
         $featureCodes = $context['feature_codes'];
-        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $featureCodes, true);
+        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $featureCodes, true) && ReportPaymentSetting::isPaymentRequired();
         $canViewDamageDeclarationsChart = in_array('INSTITUTION_DASHBOARD_DAMAGE_DECLARATIONS', $featureCodes, true);
         $reportsQuery = $this->institutionReportsQuery($context['network_type'], $context['application_id'], $context['organization_id']);
         $filters = $this->institutionFilterState();

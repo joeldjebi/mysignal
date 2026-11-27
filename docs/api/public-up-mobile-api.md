@@ -162,7 +162,7 @@ Reponse :
 Pour l inscription ou la mise a jour du profil, envoyer la valeur `name` dans `business_sector`.
 
 ### Paiement
-Les signalements et les cartes privilèges utilisent FineoPay avec des URLs séparées.
+Les cartes privilèges utilisent FineoPay. Le paiement des signalements est optionnel et dépend du réglage défini par le SA.
 
 Impact :
 - `POST /reports/{report}/payments` initialise un paiement
@@ -684,7 +684,10 @@ Reponse :
 ```
 
 #### POST `/v1/public/reports`
-Initialise le paiement FineoPay d un signalement. Le signalement n est cree en base qu apres callback FineoPay avec `status: success`.
+Crée un signalement ou initialise son paiement selon le réglage défini par le SA.
+
+- si `data.payment_required` vaut `false`, le signalement est créé immédiatement et `data.report` est retourné ;
+- si `data.payment_required` vaut `true`, le comportement historique est conservé : FineoPay retourne un `checkout_link` et le signalement est créé après un callback avec `status: success`.
 
 Avant de creer un signalement, l app mobile doit appeler les catalogues publics, puis filtrer les types de signaux compatibles avec la catégorie, la sous catégorie, l institution et/ou l identifiant selectionne.
 
@@ -792,12 +795,13 @@ Regle d affichage mobile pour l identifiant :
 
 `signal_sub_type_code` est obligatoire uniquement si le `signal_code` choisi a `requires_sub_type: true` dans `GET /v1/public/signal-types`.
 
-Reponse `201` :
+Réponse `201` lorsque le paiement est requis :
 ```json
 {
   "success": true,
   "message": "Lien de paiement genere avec succes. Le signalement sera enregistre apres paiement.",
   "data": {
+    "payment_required": true,
     "checkout_link": "https://dev.fineopay.com/pay/business123/abc123/checkout",
     "payment_session": {
       "id": 12,
@@ -813,7 +817,27 @@ Reponse `201` :
 }
 ```
 
-L app mobile doit ouvrir `checkout_link`. Apres paiement reussi, FineoPay appelle le callback backend, puis le signalement apparait dans `GET /v1/public/reports`.
+Réponse `201` lorsque le paiement n’est pas requis :
+```json
+{
+  "success": true,
+  "message": "Le signalement a été enregistré avec succès.",
+  "data": {
+    "payment_required": false,
+    "checkout_link": null,
+    "payment_session": null,
+    "report": {
+      "id": 45,
+      "reference": "SIG-20261127-000045",
+      "status": "submitted",
+      "payment_status": "not_required",
+      "payment_required": false
+    }
+  }
+}
+```
+
+L’app mobile doit toujours tester `data.payment_required`. Si sa valeur est `false`, afficher directement le succès et le détail de `data.report`, sans ouvrir de navigateur ou lancer de vérification de paiement. Si sa valeur est `true`, ouvrir `checkout_link` et appliquer le flux FineoPay existant.
 
 Comme FineoPay ne redirige pas encore vers l app mobile, l app doit conserver `payment_session.sync_ref`, puis verifier le statut lorsque l utilisateur revient dans l app.
 
@@ -1083,7 +1107,7 @@ L app mobile doit ouvrir `checkout_link`, puis verifier `GET /v1/public/payment-
 Liste l historique des paiements du compte, signalements et dommages inclus. Filtre optionnel : `?payment_context=report` ou `?payment_context=damage`.
 
 #### POST `/v1/public/reports/{report}/payments`
-Ancien flux de paiement pour signalements deja crees. Le nouveau flux recommande est `POST /v1/public/reports`, qui retourne directement un `checkout_link` FineoPay avant creation du signalement.
+Ancien flux de paiement pour les signalements déjà créés avec un paiement en attente. Ne pas l’appeler pour un signalement dont `payment_status` vaut `not_required`.
 
 #### POST `/v1/public/payments/{payment}/confirm`
 Ancien flux de confirmation simulee.

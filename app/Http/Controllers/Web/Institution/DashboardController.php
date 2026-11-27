@@ -6,6 +6,7 @@ use App\Domain\Reports\Enums\IncidentReportStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Web\Institution\Concerns\InteractsWithInstitutionContext;
 use App\Models\IncidentReport;
+use App\Models\ReportPaymentSetting;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ class DashboardController extends Controller
     {
         $context = $this->institutionContext();
         $featureCodes = $context['feature_codes'];
-        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $featureCodes, true);
+        $canViewPaymentInfo = in_array('INSTITUTION_PAYMENT_INFO', $featureCodes, true) && ReportPaymentSetting::isPaymentRequired();
         $canViewPaymentBreakdownChart = in_array('INSTITUTION_DASHBOARD_PAYMENT_BREAKDOWN', $featureCodes, true);
         $canViewDamageDeclarationsChart = in_array('INSTITUTION_DASHBOARD_DAMAGE_DECLARATIONS', $featureCodes, true);
         $filters = $this->institutionFilterState();
