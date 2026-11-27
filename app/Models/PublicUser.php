@@ -169,8 +169,13 @@ class PublicUser extends Authenticatable implements JWTSubject
     public function activePrivilegeCard(): HasOne
     {
         return $this->hasOne(PrivilegeCard::class)
-            ->where('status', 'active')
+            ->activeAndValid()
             ->latestOfMany();
+    }
+
+    public function hasActivePrivilegeCard(): bool
+    {
+        return $this->privilegeCards()->activeAndValid()->exists();
     }
 
     public function privilegeCardPaymentSessions(): HasMany

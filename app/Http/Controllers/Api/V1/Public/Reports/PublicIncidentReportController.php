@@ -6,6 +6,7 @@ use App\Domain\Payments\Actions\InitiateDamageDeclarationFineoPaymentAction;
 use App\Domain\Payments\Actions\InitiateIncidentReportFineoPaymentAction;
 use App\Domain\Payments\Enums\PaymentStatus;
 use App\Domain\Reports\Actions\CreateIncidentReportAction;
+use App\Domain\Reports\Actions\PersistIncidentReportDamageAction;
 use App\Domain\Reports\Enums\IncidentReportStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Public\Reports\StoreIncidentReportDamageRequest;
@@ -255,12 +256,23 @@ class PublicIncidentReportController extends Controller
         ], 'La résolution du signalement a été confirmée.');
     }
 
-    public function storeDamage(StoreIncidentReportDamageRequest $request, IncidentReport $report, InitiateDamageDeclarationFineoPaymentAction $action, ActivityLogger $activityLogger)
+    public function storeDamage(
+        StoreIncidentReportDamageRequest $request,
+        IncidentReport $report,
+        InitiateDamageDeclarationFineoPaymentAction $action,
+        PersistIncidentReportDamageAction $persistDamageAction,
+        ActivityLogger $activityLogger,
+    )
     {
-        return $this->initiateDamagePayment($request, $report, $action, $activityLogger);
+        return $this->handleDamageDeclaration($request, $report, $action, $persistDamageAction, $activityLogger);
     }
 
-    public function storeDamageFromBody(StoreIncidentReportDamageRequest $request, InitiateDamageDeclarationFineoPaymentAction $action, ActivityLogger $activityLogger)
+    public function storeDamageFromBody(
+        StoreIncidentReportDamageRequest $request,
+        InitiateDamageDeclarationFineoPaymentAction $action,
+        PersistIncidentReportDamageAction $persistDamageAction,
+        ActivityLogger $activityLogger,
+    )
     {
         $reportId = $request->validated('report_id');
 
@@ -272,7 +284,7 @@ class PublicIncidentReportController extends Controller
 
         $report = IncidentReport::query()->findOrFail($reportId);
 
-        return $this->initiateDamagePayment($request, $report, $action, $activityLogger);
+        return $this->handleDamageDeclaration($request, $report, $action, $persistDamageAction, $activityLogger);
     }
 
     public function updateDamage(UpdateIncidentReportDamageRequest $request, IncidentReport $report, ActivityLogger $activityLogger)
@@ -325,6 +337,21 @@ class PublicIncidentReportController extends Controller
         ], 'Dommage mis à jour avec succès.');
     }
 
+    private function handleDamageDeclaration(
+        StoreIncidentReportDamageRequest $request,
+        IncidentReport $report,
+        InitiateDamageDeclarationFineoPaymentAction $action,
+        PersistIncidentReportDamageAction $persistDamageAction,
+        ActivityLogger $activityLogger,
+    )
+    {
+        if (! ReportPaymentSetting::isDamagePaymentRequired()) {
+            return $this->storeDamageWithoutPayment($request, $report, $persistDamageAction, $activityLogger);
+        }
+
+        return $this->initiateDamagePayment($request, $report, $action, $activityLogger);
+    }
+
     private function initiateDamagePayment(StoreIncidentReportDamageRequest $request, IncidentReport $report, InitiateDamageDeclarationFineoPaymentAction $action, ActivityLogger $activityLogger)
     {
         $attributes = $request->validated();
@@ -366,9 +393,95 @@ class PublicIncidentReportController extends Controller
         );
 
         return ApiResponse::success([
+            'payment_required' => true,
             'payment_session' => new IncidentReportPaymentSessionResource($paymentSession),
             'checkout_link' => $paymentSession->checkout_link,
         ], 'Lien de paiement généré avec succès. Le dommage sera enregistré après paiement.', 201);
+    }
+
+    private function storeDamageWithoutPayment(
+        StoreIncidentReportDamageRequest $request,
+        IncidentReport $report,
+        PersistIncidentReportDamageAction $persistDamageAction,
+        ActivityLogger $activityLogger,
+    ) {
+        $attributes = $request->validated();
+        $damageAttachmentFile = $request->file('damage_attachment');
+
+        if (! $damageAttachmentFile) {
+            throw ValidationException::withMessages([
+                'damage_attachment' => ['Le justificatif du dommage est requis.'],
+            ]);
+        }
+
+        $publicUser = $request->user('public_api');
+        $persistDamageAction->validateForPayment($publicUser, $report);
+        $purchaseReceipt = $this->resolveDamagePurchaseReceipt($request, $attributes);
+
+        if ($purchaseReceipt instanceof PurchaseReceipt) {
+            $attributes['purchase_receipt_id'] = $purchaseReceipt->id;
+        }
+
+        unset($attributes['receipt_material_name'], $attributes['receipt_purchase_date'], $attributes['receipt_amount'], $attributes['receipt_attachment']);
+
+        $damageAttachment = null;
+
+        try {
+            $path = $this->wasabiService->uploadFile(
+                $damageAttachmentFile,
+                trim((string) config('wasabi.report_damage_directory', 'reports/damages'), '/').'/'.$report->id,
+                'damage'
+            );
+
+            if (! $path) {
+                throw ValidationException::withMessages([
+                    'damage_attachment' => ['Impossible de téléverser le justificatif du dommage sur le stockage distant.'],
+                ]);
+            }
+
+            $damageAttachment = [
+                'name' => $damageAttachmentFile->getClientOriginalName() ?: 'justificatif-dommage',
+                'mime_type' => $damageAttachmentFile->getMimeType() ?: 'application/octet-stream',
+                'size' => $damageAttachmentFile->getSize(),
+                'path' => $path,
+            ];
+
+            $report = $persistDamageAction->handle(
+                $publicUser,
+                $report,
+                $attributes,
+                $damageAttachment,
+                $request,
+            );
+        } catch (Throwable $exception) {
+            if ($damageAttachment !== null) {
+                $this->wasabiService->deleteFile($damageAttachment['path']);
+            }
+
+            throw $exception;
+        }
+
+        $activityLogger->log(
+            'public.damage.declared_without_payment',
+            'Déclaration d’un dommage enregistrée sans paiement.',
+            $report,
+            [
+                'reference' => $report->reference,
+                'damage_amount_estimated' => $report->damage_amount_estimated,
+                'has_active_privilege_card' => true,
+            ],
+            $request,
+            $publicUser,
+            'public'
+        );
+
+        return ApiResponse::success([
+            'payment_required' => false,
+            'payment_session' => null,
+            'checkout_link' => null,
+            'report' => new IncidentReportResource($report),
+            'damage' => new IncidentReportDamageResource($report),
+        ], 'Le dommage a été enregistré avec succès.', 201);
     }
 
     private function storeWithoutPayment(

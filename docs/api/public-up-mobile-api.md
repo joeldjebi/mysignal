@@ -1046,7 +1046,12 @@ Retourne le detail d un signalement.
 Confirme la resolution d un signalement resolu.
 
 #### POST `/v1/public/reports/{report}/damages`
-Initialise le paiement FineoPay d une declaration de dommage. Le dommage n est enregistre sur le signalement qu apres callback FineoPay avec `status: success`.
+Crée une déclaration de dommage ou initialise son paiement selon le réglage défini par le SA. La route mobile équivalente `POST /v1/public/damages` conserve le même comportement avec `report_id` dans le corps.
+
+Une déclaration de dommage exige toujours au moins une carte privilège ayant `status: active` et une date d’expiration future. Avant d’afficher le formulaire, l’application doit appeler `GET /v1/public/privilege-card` : une carte doit être retournée. Le serveur refusera également toute tentative sans carte valide.
+
+- si `data.payment_required` vaut `false`, le dommage est enregistré immédiatement ;
+- si `data.payment_required` vaut `true`, ouvrir `checkout_link` puis vérifier la session FineoPay comme auparavant.
 
 Body multipart :
 ```text
@@ -1082,10 +1087,11 @@ Body possible :
 Alias mobile direct :
 - `PATCH /v1/public/damages/{report}`
 
-Reponse `201` :
+Réponse `201` lorsque le paiement est requis :
 ```json
 {
   "data": {
+    "payment_required": true,
     "payment_session": {
       "sync_ref": "DMG-20260410120000-ABC123",
       "payment_context": "damage",
@@ -1099,7 +1105,29 @@ Reponse `201` :
 }
 ```
 
-L app mobile doit ouvrir `checkout_link`, puis verifier `GET /v1/public/payment-sessions/{syncRef}` comme pour un signalement. Quand `status = paid`, le dommage apparait dans `GET /v1/public/damages` et dans le detail du signalement.
+Réponse `201` lorsque le paiement n’est pas requis :
+```json
+{
+  "success": true,
+  "message": "Le dommage a été enregistré avec succès.",
+  "data": {
+    "payment_required": false,
+    "payment_session": null,
+    "checkout_link": null,
+    "report": {
+      "id": 45,
+      "reference": "SIG-20261127-000045"
+    },
+    "damage": {
+      "report_id": 45,
+      "declared_at": "2026-11-27T12:00:00+00:00",
+      "resolution_status": "submitted"
+    }
+  }
+}
+```
+
+L app mobile doit toujours tester `data.payment_required`. Si sa valeur est `false`, afficher immédiatement le succès et actualiser la liste des dommages. Si elle vaut `true`, ouvrir `checkout_link`, puis vérifier `GET /v1/public/payment-sessions/{syncRef}` comme auparavant. Quand le paiement est confirmé, le dommage apparait dans `GET /v1/public/damages` et dans le détail du signalement.
 
 ### Paiements
 

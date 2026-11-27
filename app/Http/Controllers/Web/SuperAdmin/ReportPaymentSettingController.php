@@ -21,30 +21,34 @@ class ReportPaymentSettingController extends Controller
     public function update(Request $request, ActivityLogger $activityLogger): RedirectResponse
     {
         $setting = ReportPaymentSetting::current();
-        $before = $setting->payment_required;
+        $before = [
+            'payment_required' => $setting->payment_required,
+            'damage_payment_required' => $setting->damage_payment_required,
+        ];
         $paymentRequired = $request->boolean('payment_required');
+        $damagePaymentRequired = $request->boolean('damage_payment_required');
 
         $setting->update([
             'payment_required' => $paymentRequired,
+            'damage_payment_required' => $damagePaymentRequired,
             'updated_by_user_id' => $request->user()?->id,
         ]);
 
         $activityLogger->log(
             'public_report.payment_requirement_updated',
-            $paymentRequired
-                ? 'Le paiement est désormais requis avant l’enregistrement d’un signalement.'
-                : 'Les signalements sont désormais enregistrés sans paiement.',
+            'Mise à jour des règles de paiement des signalements et des déclarations de dommages.',
             $setting,
             [
-                'payment_required_before' => $before,
-                'payment_required_after' => $paymentRequired,
+                'before' => $before,
+                'after' => [
+                    'payment_required' => $paymentRequired,
+                    'damage_payment_required' => $damagePaymentRequired,
+                ],
             ],
             $request,
             $request->user(),
         );
 
-        return back()->with('success', $paymentRequired
-            ? 'Le paiement est de nouveau requis avant l’enregistrement d’un signalement.'
-            : 'Les nouveaux signalements seront désormais enregistrés immédiatement, sans paiement.');
+        return back()->with('success', 'Les règles de paiement ont été mises à jour.');
     }
 }

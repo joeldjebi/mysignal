@@ -101,6 +101,7 @@ class IncidentReportResource extends JsonResource
 
         return [
             'declared_at' => $this->damage_declared_at?->toIso8601String(),
+            'requires_active_privilege_card' => true,
             'can_declare' => $canDeclare,
             'window_hours' => $windowHours,
             'available_until' => $availableUntil?->toIso8601String(),

@@ -8,6 +8,7 @@ class ReportPaymentSetting extends Model
 {
     protected $fillable = [
         'payment_required',
+        'damage_payment_required',
         'updated_by_user_id',
     ];
 
@@ -15,6 +16,7 @@ class ReportPaymentSetting extends Model
     {
         return [
             'payment_required' => 'boolean',
+            'damage_payment_required' => 'boolean',
         ];
     }
 
@@ -23,11 +25,17 @@ class ReportPaymentSetting extends Model
         return self::query()->first()
             ?? self::query()->create([
                 'payment_required' => false,
+                'damage_payment_required' => false,
             ]);
     }
 
     public static function isPaymentRequired(): bool
     {
         return self::current()->payment_required;
+    }
+
+    public static function isDamagePaymentRequired(): bool
+    {
+        return self::current()->damage_payment_required;
     }
 }

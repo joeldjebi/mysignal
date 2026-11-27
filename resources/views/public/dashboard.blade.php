@@ -5459,6 +5459,12 @@
                         && hasPaidPrivilegeCardSession(card);
                 }
 
+                function hasActivePrivilegeCardForDamage() {
+                    return Boolean(state.privilegeCard)
+                        && state.privilegeCard.status === 'active'
+                        && isFutureDate(state.privilegeCard.expires_at);
+                }
+
                 function renderPrivilegeCards() {
                     renderActivePrivilegeCard();
                     renderPrivilegeCardTypes();
@@ -6728,6 +6734,12 @@
                     openDamageForm(reportId) {
                         const report = state.reports.find((item) => item.id === reportId);
                         if (!report || !report.damage_declaration?.can_declare) {
+                            return;
+                        }
+
+                        if (!hasActivePrivilegeCardForDamage()) {
+                            showToast('Une carte privilège active et non expirée est requise pour déclarer un dommage.', true);
+                            activatePanel('privilege-cards');
                             return;
                         }
 

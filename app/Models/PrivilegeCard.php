@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Builder;
 
 class PrivilegeCard extends Model
 {
@@ -52,5 +53,15 @@ class PrivilegeCard extends Model
     public function paymentSessions(): HasMany
     {
         return $this->hasMany(PrivilegeCardPaymentSession::class, 'privilege_card_id');
+    }
+
+    public function scopeActiveAndValid(Builder $query): Builder
+    {
+        return $query
+            ->where('status', 'active')
+            ->where(function (Builder $query): void {
+                $query->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            });
     }
 }

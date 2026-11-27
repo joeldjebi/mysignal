@@ -19,6 +19,12 @@ class PersistIncidentReportDamageAction
     public function validateForPayment(PublicUser $user, IncidentReport $report): void
     {
         $this->validateDamageDeclaration($user, $report, true);
+
+        if (! $user->hasActivePrivilegeCard()) {
+            throw ValidationException::withMessages([
+                'privilege_card' => ['Une carte privilège active et non expirée est requise pour déclarer un dommage.'],
+            ]);
+        }
     }
 
     public function handle(
@@ -46,7 +52,7 @@ class PersistIncidentReportDamageAction
 
         $this->activityLogger->log(
             'public.report.damage_declared',
-            'Déclaration d’un dommage sur un signalement après paiement.',
+            'Déclaration d’un dommage enregistrée sur un signalement.',
             $report,
             [
                 'reference' => $report->reference,

@@ -1309,7 +1309,7 @@
               ]
             },
             "url": "{{baseUrl}}/v1/public/reports/{{reportId}}/damages",
-            "description": "Initialise une session FineoPay pour declarer un dommage. purchase_receipt_id est facultatif pour lier un recu existant; sinon activer receipt_material_name, receipt_purchase_date, receipt_amount et optionnellement receipt_attachment pour creer un recu pendant la declaration. Les fichiers de recu sont stockes sur Wasabi."
+            "description": "Declare un dommage si data.payment_required=false, ou initialise une session FineoPay si data.payment_required=true. Une carte privilege active et non expiree est obligatoire. Verifier GET /v1/public/privilege-card avant d afficher le formulaire. purchase_receipt_id est facultatif; les fichiers de recu sont stockes sur Wasabi."
           }
         },
         {
@@ -1442,7 +1442,7 @@
               ]
             },
             "url": "{{baseUrl}}/v1/public/damages",
-            "description": "Endpoint mobile direct: initialise une session FineoPay pour declarer un dommage. Le recu d achat est facultatif: activer purchase_receipt_id pour un recu existant, ou les 3 champs receipt_* avec receipt_attachment optionnel pour creer un recu pendant la declaration. Les fichiers de recu sont stockes sur Wasabi."
+            "description": "Endpoint mobile direct: enregistre le dommage si data.payment_required=false, ou initialise FineoPay si data.payment_required=true. Une carte privilege active et non expiree est obligatoire. Le recu d achat est facultatif et les fichiers sont stockes sur Wasabi."
           }
         }
       ]

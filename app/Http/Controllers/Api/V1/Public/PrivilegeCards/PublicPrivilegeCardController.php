@@ -31,6 +31,7 @@ class PublicPrivilegeCardController extends Controller
     {
         $card = $request->user('public_api')
             ->privilegeCards()
+            ->activeAndValid()
             ->with('type')
             ->latest('id')
             ->first();
